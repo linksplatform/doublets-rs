@@ -1,7 +1,8 @@
-use std::{mem::transmute, ptr::NonNull};
+use std::ptr::NonNull;
 
 use crate::{
     mem::{
+        resize_parts,
         split::{
             DataPart, ExternalSourcesRecursionlessTree, ExternalTargetsRecursionlessTree,
             IndexPart, InternalSourcesLinkedList, InternalSourcesRecursionlessTree,
@@ -12,7 +13,7 @@ use crate::{
     Doublets, Link, Links, LinksError, ReadHandler, WriteHandler,
 };
 use data::{Flow, LinkReference, LinksConstants, ToQuery};
-use mem::RawMem;
+use mem::{raw_element, RawMem};
 
 const DEFAULT_PAGE_SIZE: usize = 8 * 1024;
 
@@ -186,62 +187,46 @@ impl<
     #[cfg(miri)]
     const SIZE_STEP: usize = 2_usize.pow(10);
 
-    fn mut_from_mem<'a, U>(mut ptr: NonNull<[U]>, index: usize) -> Option<&'a mut U> {
-        if index < ptr.len() {
-            // SAFETY: `ptr` is non-dangling slice
-            Some(unsafe {
-                let slice = ptr.as_mut();
-                &mut slice[index]
-            })
-        } else {
-            None
-        }
-    }
-
-    fn get_from_mem<'a, U>(ptr: NonNull<[U]>, index: usize) -> Option<&'a U> {
-        Self::mut_from_mem(ptr, index).map(|v| &*v)
-    }
-
     fn get_header(&self) -> &LinksHeader<T> {
-        // SAFETY: `LinksHeader` and `IndexPart` layout are equivalent
-        unsafe {
-            Self::get_from_mem(self.index_ptr, 0)
-                .map(|x| transmute(x))
-                .expect("Header should be in index memory")
-        }
+        let part = raw_element(self.index_ptr, 0).expect("Header should be in index memory");
+        // SAFETY: the first index record stores a layout-compatible header in live memory.
+        unsafe { part.cast().as_ref() }
     }
 
     fn mut_header(&mut self) -> &mut LinksHeader<T> {
-        // SAFETY: `LinksHeader` and `IndexPart` layout are equivalent
-        unsafe {
-            Self::mut_from_mem(self.index_ptr, 0)
-                .map(|x| transmute(x))
-                .expect("Header should be in index memory")
-        }
+        let part = raw_element(self.index_ptr, 0).expect("Header should be in index memory");
+        // SAFETY: the first index record stores a layout-compatible header, and self is exclusive.
+        unsafe { part.cast().as_mut() }
     }
 
     /// Returns the raw data part (source/target) for the link at `index`.
     pub fn get_data_part(&self, index: T) -> &DataPart<T> {
-        Self::get_from_mem(self.data_ptr, index.as_()).expect("Data part should be in data memory")
-    }
-
-    unsafe fn get_data_unchecked(&self, index: T) -> &DataPart<T> {
-        Self::get_from_mem(self.data_ptr, index.as_()).unwrap_unchecked()
+        let part =
+            raw_element(self.data_ptr, index.as_()).expect("Data part should be in data memory");
+        // SAFETY: bounds were checked against the current initialized view.
+        unsafe { part.as_ref() }
     }
 
     fn mut_data_part(&mut self, index: T) -> &mut DataPart<T> {
-        Self::mut_from_mem(self.data_ptr, index.as_()).expect("Data part should be in data memory")
+        let mut part =
+            raw_element(self.data_ptr, index.as_()).expect("Data part should be in data memory");
+        // SAFETY: the record is initialized and self is exclusive.
+        unsafe { part.as_mut() }
     }
 
     /// Returns the raw index part (tree metadata) for the link at `index`.
     pub fn get_index_part(&self, index: T) -> &IndexPart<T> {
-        Self::get_from_mem(self.index_ptr, index.as_())
-            .expect("Index part should be in index memory")
+        let part =
+            raw_element(self.index_ptr, index.as_()).expect("Index part should be in index memory");
+        // SAFETY: bounds were checked against the current initialized view.
+        unsafe { part.as_ref() }
     }
 
     fn mut_index_part(&mut self, index: T) -> &mut IndexPart<T> {
-        Self::mut_from_mem(self.index_ptr, index.as_())
-            .expect("Index part should be in index memory")
+        let mut part =
+            raw_element(self.index_ptr, index.as_()).expect("Index part should be in index memory");
+        // SAFETY: the record is initialized and self is exclusive.
+        unsafe { part.as_mut() }
     }
 
     unsafe fn mut_source_header_root(&mut self) -> *mut T {
@@ -344,37 +329,41 @@ impl<
         self.unused.update_mem(data, index);
     }
 
-    unsafe fn init(&mut self) -> Result<(), LinksError<T>> {
-        let data = NonNull::from(crate::mem::resize_mem(
-            &mut self.data_mem,
-            DEFAULT_PAGE_SIZE,
-        )?);
-        let index = NonNull::from(crate::mem::resize_mem(
-            &mut self.index_mem,
-            DEFAULT_PAGE_SIZE,
-        )?);
+    fn resize_memory(&mut self, data_capacity: usize, index_capacity: usize) -> mem::Result<()> {
+        let result = resize_parts(&mut self.data_mem, data_capacity)
+            .and_then(|_| resize_parts(&mut self.index_mem, index_capacity))
+            .map(|_| ());
+        // Refresh both views even if one resize failed after the other moved its records.
+        let data = self.data_mem.raw_view();
+        let index = self.index_mem.raw_view();
         self.update_mem(data, index);
+        result
+    }
+
+    fn capacity(&self) -> usize {
+        self.data_ptr.len().min(self.index_ptr.len())
+    }
+
+    unsafe fn init(&mut self) -> Result<(), LinksError<T>> {
+        self.resize_memory(DEFAULT_PAGE_SIZE, DEFAULT_PAGE_SIZE)?;
 
         let header = self.get_header().clone();
         let allocated = header.allocated.as_();
 
         let data_capacity = allocated
-            .max(self.data_mem.allocated().len())
+            .max(self.data_ptr.len())
             .max(self.data_step)
             .checked_next_multiple_of(self.data_step)
             .ok_or(mem::Error::CapacityOverflow)?;
         let index_capacity = allocated
-            .max(self.index_mem.allocated().len())
+            .max(self.index_ptr.len())
             .max(self.index_step)
             .checked_next_multiple_of(self.index_step)
             .ok_or(mem::Error::CapacityOverflow)?;
 
-        let data = NonNull::from(crate::mem::resize_mem(&mut self.data_mem, data_capacity)?);
-        let index = NonNull::from(crate::mem::resize_mem(&mut self.index_mem, index_capacity)?);
-        self.update_mem(data, index);
+        self.resize_memory(data_capacity, index_capacity)?;
 
-        self.mut_header().reserved =
-            T::try_from(self.data_mem.allocated().len() - 1).expect("always ok");
+        self.mut_header().reserved = T::try_from(self.capacity() - 1).expect("always ok");
         Ok(())
     }
 
@@ -425,7 +414,7 @@ impl<
     unsafe fn get_link_unchecked(&self, index: T) -> Link<T> {
         debug_assert!(self.exists(index));
 
-        let raw = self.get_data_unchecked(index);
+        let raw = self.get_data_part(index);
         Link::new(index, raw.source, raw.target)
     }
 
@@ -720,13 +709,18 @@ impl<
             }
 
             if header.allocated >= header.reserved - T::from_byte(1) {
-                let new_data_cap = self.data_mem.allocated().len() + self.data_step;
-                let new_index_cap = self.index_mem.allocated().len() + self.index_step;
-                let data = NonNull::from(crate::mem::resize_mem(&mut self.data_mem, new_data_cap)?);
-                let index =
-                    NonNull::from(crate::mem::resize_mem(&mut self.index_mem, new_index_cap)?);
-                self.update_mem(data, index);
-                let reserved = self.index_mem.allocated().len();
+                // Start from the smaller region so retrying a partial growth can reuse it.
+                let capacity = self.capacity();
+                let new_data_cap = capacity
+                    .checked_add(self.data_step)
+                    .ok_or(mem::Error::CapacityOverflow)?
+                    .max(self.data_ptr.len());
+                let new_index_cap = capacity
+                    .checked_add(self.index_step)
+                    .ok_or(mem::Error::CapacityOverflow)?
+                    .max(self.index_ptr.len());
+                self.resize_memory(new_data_cap, new_index_cap)?;
+                let reserved = self.capacity();
                 let header = self.mut_header();
                 header.reserved = T::try_from(reserved).expect("always ok");
             }

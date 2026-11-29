@@ -1,4 +1,4 @@
-use super::{parts::DataPart, resize_mem};
+use super::{parts::DataPart, resize_parts};
 use mem::{FileMapped, Global, RawMem};
 use std::mem::MaybeUninit;
 
@@ -45,26 +45,29 @@ fn part(source: u64) -> DataPart<u64> {
 }
 
 fn check_resize(mut memory: impl RawMem<Item = DataPart<u64>>) {
-    assert_eq!(resize_mem(&mut memory, 0).unwrap(), []);
-    resize_mem(&mut memory, 4)
+    assert_eq!(resize_parts(&mut memory, 0).unwrap(), []);
+    resize_parts(&mut memory, 4)
         .unwrap()
         .clone_from_slice(&[11, 22, 33, 44].map(part));
     assert_eq!(
-        resize_mem(&mut memory, 7).unwrap(),
+        resize_parts(&mut memory, 7).unwrap(),
         [11, 22, 33, 44, 0, 0, 0].map(part)
     );
-    resize_mem(&mut memory, 7).unwrap()[6] = part(77);
+    resize_parts(&mut memory, 7).unwrap()[6] = part(77);
     assert_eq!(
-        resize_mem(&mut memory, 9).unwrap(),
+        resize_parts(&mut memory, 9).unwrap(),
         [11, 22, 33, 44, 0, 0, 77, 0, 0].map(part)
     );
-    assert_eq!(resize_mem(&mut memory, 3).unwrap(), [11, 22, 33].map(part));
     assert_eq!(
-        resize_mem(&mut memory, 5).unwrap(),
+        resize_parts(&mut memory, 3).unwrap(),
+        [11, 22, 33].map(part)
+    );
+    assert_eq!(
+        resize_parts(&mut memory, 5).unwrap(),
         [11, 22, 33, 0, 0].map(part)
     );
     assert_eq!(
-        resize_mem(&mut memory, 5).unwrap().as_ptr(),
+        resize_parts(&mut memory, 5).unwrap().as_ptr(),
         memory.allocated().as_ptr()
     );
 }
@@ -89,7 +92,10 @@ fn resize_file_mapped_preserves_complete_parts_and_clears_partial_part() {
     file.write_all(&[0xff; 5]).unwrap();
     let mut memory = FileMapped::<DataPart<u64>>::new(file).unwrap();
 
-    assert_eq!(resize_mem(&mut memory, 4).unwrap(), [11, 0, 0, 0].map(part));
+    assert_eq!(
+        resize_parts(&mut memory, 4).unwrap(),
+        [11, 0, 0, 0].map(part)
+    );
 }
 
 #[cfg(all(target_os = "linux", not(miri)))]
@@ -104,10 +110,10 @@ fn second_file_mapped_resize_stays_sparse() {
     let file = tempfile::tempfile().unwrap();
     let mut mapped = FileMapped::new(file.try_clone().unwrap()).unwrap();
     let mut memory = &mut mapped;
-    resize_mem(&mut memory, 16).unwrap()[15] = part(77);
+    resize_parts(&mut memory, 16).unwrap()[15] = part(77);
 
     let capacity = 1 << 20;
-    let grown = resize_mem(&mut memory, capacity).unwrap();
+    let grown = resize_parts(&mut memory, capacity).unwrap();
     assert_eq!(grown[15], part(77));
     assert_eq!(grown[16], part(0));
     assert_eq!(grown[capacity - 1], part(0));

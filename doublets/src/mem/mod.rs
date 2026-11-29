@@ -34,9 +34,9 @@ pub mod parts {
 /// A record stored in a doublets memory backend.
 ///
 /// # Safety
-/// For a native unsigned `Reference`, the record must accept every bit pattern
-/// and compare equal to `Self::default()` exactly when its bytes are all zero.
-pub(crate) unsafe trait StorePart: Clone + Default + PartialEq + 'static {
+/// For a native unsigned `Reference`, all-zero bytes must form a valid record
+/// equal to `Self::default()`.
+pub(crate) unsafe trait StorePart: Clone + Default {
     type Reference: data::LinkReference;
 }
 
@@ -68,49 +68,14 @@ fn zero_default<T: data::LinkReference>() -> bool {
     .contains(&TypeId::of::<T>())
 }
 
-fn zero_extends_file<M: ::mem::RawMem<Item: 'static>>() -> bool {
-    use ::mem::{FileMapped, TempFile};
-
-    // Compare backend types without requiring stores to own their memory.
-    let backend = typeid::of::<M>();
-    backend == typeid::of::<FileMapped<M::Item>>()
-        || backend == typeid::of::<&mut FileMapped<M::Item>>()
-        || backend == typeid::of::<TempFile<M::Item>>()
-        || backend == typeid::of::<&mut TempFile<M::Item>>()
-}
-
-pub(crate) fn resize_mem<M: ::mem::RawMem>(
-    m: &mut M,
-    new_cap: usize,
-) -> ::mem::Result<&mut [M::Item]>
+fn resize_parts<M: ::mem::RawMem>(m: &mut M, new_cap: usize) -> ::mem::Result<&mut [M::Item]>
 where
     M::Item: StorePart,
 {
-    let current = m.allocated().len();
-    if new_cap > current {
-        let addition = new_cap - current;
-        if zero_default::<<M::Item as StorePart>::Reference>() && zero_extends_file::<M>() {
-            // SAFETY: The store parts are repr(C) structs of native unsigned integers.
-            // All mapped bytes represent valid parts. FileMapped (also used by TempFile)
-            // zero-extends its files, so the remaining tail already holds default parts.
-            unsafe {
-                m.grow(addition, |initialized, (_, added)| {
-                    // A pre-existing file can end inside the first item after the
-                    // initialized prefix. Clear that item if it contains any old bytes.
-                    if let Some(first) = added.get_mut(initialized) {
-                        let default = M::Item::default();
-                        if *first.assume_init_ref() != default {
-                            first.write(default);
-                        }
-                    }
-                })?;
-            }
-        } else {
-            m.grow_filled(addition, M::Item::default())?;
-        }
-    } else if new_cap < current {
-        m.shrink(current - new_cap)?;
+    if zero_default::<<M::Item as StorePart>::Reference>() {
+        // SAFETY: StorePart guarantees a valid default for native unsigned references.
+        unsafe { m.resize_zeroed(new_cap) }
+    } else {
+        m.resize(new_cap, M::Item::default())
     }
-    // RawMem growth returns the added region; stores need the entire allocation.
-    Ok(m.allocated_mut())
 }

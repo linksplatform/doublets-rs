@@ -63,6 +63,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 
 [[package]]
+name = "bytemuck"
+version = "1.25.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
+
+[[package]]
 name = "cast"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -246,7 +252,6 @@ dependencies = [
  "tracing",
  "tracing-log",
  "tracing-subscriber",
- "typeid",
 ]
 
 [[package]]
@@ -475,14 +480,19 @@ dependencies = [
 
 [[package]]
 name = "platform-mem"
-version = "0.4.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0d53b63c04591c28fa7c495a797c2c37801a008eeecd2e072908c30013fa915"
+checksum = "b52f056ffd2f1bef127cd06826d43b617ef89f283a6497513ce92fe1d8414268"
 dependencies = [
  "allocator-api2",
+ "bytemuck",
+ "libc",
+ "log",
  "memmap2",
+ "page_size",
  "tempfile",
  "thiserror",
+ "windows-sys",
 ]
 
 [[package]]
@@ -867,12 +877,6 @@ dependencies = [
  "tracing-core",
  "tracing-log",
 ]
-
-[[package]]
-name = "typeid"
-version = "1.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc7d623258602320d5c55d1bc22793b57daff0ec7efc270ea7d55ce1d5f5471c"
 
 [[package]]
 name = "unicode-ident"

@@ -18,8 +18,7 @@ fn check_growth(memory: impl RawMem<Item = LinkPart<usize>>) {
     assert_eq!(store.mem_ptr.len(), store.mem.allocated().len());
     assert_eq!(store.get_header().reserved, store.mem_ptr.len() - 1);
     // Shrink the empty store so three subsequent growth events need only 50 links.
-    let memory = NonNull::from(crate::mem::resize_mem(&mut store.mem, 16).unwrap());
-    store.update_mem(memory);
+    store.resize_memory(16).unwrap();
     store.reserve_step = 16;
     store.mut_header().reserved = 15;
     for index in 1..=50 {

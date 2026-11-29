@@ -1,7 +1,7 @@
 #![cfg(all(target_os = "linux", not(miri)))]
 
 use doublets::{split, unit, Doublets, Link};
-use mem::FileMapped;
+use mem::{ErasedMem, FileMapped};
 use std::{fs::File, os::unix::fs::MetadataExt, path::Path};
 
 const RESERVE_STEP: u64 = 1 << 20;
@@ -38,6 +38,21 @@ fn unit_file_reservation_stays_sparse() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("links");
     let open = || unit::Store::<u32, _>::new(FileMapped::from_path(&path).unwrap()).unwrap();
+
+    write_links(open());
+    assert_sparse(&path, RESERVE_STEP * 32);
+    check_links(open());
+}
+
+#[test]
+fn unit_erased_file_reservation_stays_sparse() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("links");
+    let open = || {
+        let memory: Box<dyn ErasedMem<Item = unit::LinkPart<u32>>> =
+            Box::new(FileMapped::from_path(&path).unwrap());
+        unit::Store::<u32, _>::new(memory).unwrap()
+    };
 
     write_links(open());
     assert_sparse(&path, RESERVE_STEP * 32);

@@ -23,9 +23,7 @@ fn check_growth(
     assert_eq!(store.index_ptr.len(), store.index_mem.allocated().len());
     assert_eq!(store.get_header().reserved, store.data_ptr.len() - 1);
     // Keep the growth regression small without changing production capacities.
-    let data = NonNull::from(crate::mem::resize_mem(&mut store.data_mem, 16).unwrap());
-    let index = NonNull::from(crate::mem::resize_mem(&mut store.index_mem, 16).unwrap());
-    store.update_mem(data, index);
+    store.resize_memory(16, 16).unwrap();
     store.data_step = 16;
     store.index_step = 16;
     store.mut_header().reserved = 15;
@@ -59,6 +57,72 @@ fn file_mapped_initial_capacity_and_repeated_growth_preserve_links() {
     )
     .unwrap();
     check_links(&store, 50);
+}
+
+#[test]
+fn failed_index_growth_keeps_data_views_current_and_allows_retry() {
+    use std::mem::MaybeUninit;
+
+    struct IndexMemory {
+        memory: Global<IndexPart<usize>>,
+        reject_growth: bool,
+    }
+
+    impl RawMem for IndexMemory {
+        type Item = IndexPart<usize>;
+
+        fn allocated(&self) -> &[Self::Item] {
+            self.memory.allocated()
+        }
+
+        fn allocated_mut(&mut self) -> &mut [Self::Item] {
+            self.memory.allocated_mut()
+        }
+
+        unsafe fn grow(
+            &mut self,
+            addition: usize,
+            fill: impl FnOnce(usize, (&mut [Self::Item], &mut [MaybeUninit<Self::Item>])),
+        ) -> mem::Result<&mut [Self::Item]> {
+            if self.reject_growth {
+                return Err(mem::Error::CapacityOverflow);
+            }
+            // SAFETY: the caller supplies the initializer required by the backend.
+            unsafe { self.memory.grow(addition, fill) }
+        }
+
+        fn shrink(&mut self, count: usize) -> mem::Result<()> {
+            self.memory.shrink(count)
+        }
+    }
+
+    let mut store = Store::<usize, _, _>::new(
+        Global::new(),
+        IndexMemory {
+            memory: Global::new(),
+            reject_growth: false,
+        },
+    )
+    .unwrap();
+    store.resize_memory(16, 16).unwrap();
+    store.data_step = 16;
+    store.index_step = 16;
+    store.mut_header().reserved = 15;
+    for index in 1..=14 {
+        assert_eq!(store.create_point().unwrap(), index);
+    }
+
+    store.index_mem.reject_growth = true;
+    assert!(store.create_point().is_err());
+    assert_eq!(store.data_ptr.len(), 32);
+    assert_eq!(store.index_ptr.len(), 16);
+    check_links(&store, 14);
+
+    store.index_mem.reject_growth = false;
+    assert_eq!(store.create_point().unwrap(), 15);
+    assert_eq!(store.data_ptr.len(), 32);
+    assert_eq!(store.index_ptr.len(), 32);
+    check_links(&store, 15);
 }
 
 #[test]
