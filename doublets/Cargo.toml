@@ -28,11 +28,10 @@ crate-type = ["rlib", "cdylib", "staticlib"]
 tap = "1.0.1"
 cfg-if = "1.0.5"
 thiserror = "2.0.21"
-leak_slice = "0.2.0"
 # platform
 num = { package = "platform-num", version = "0.8.0" }
 data = { package = "platform-data", version = "2.0.0" }
-mem = { package = "platform-mem", version = "0.4.0" }
+mem = { package = "platform-mem", version = "0.6.0" }
 trees = { package = "platform-trees", version = "0.3.4" }
 # FFI runtime (no unpublished build dependencies)
 log = { version = "0.4.34", features = ["std"], optional = true }

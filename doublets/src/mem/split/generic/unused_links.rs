@@ -1,4 +1,5 @@
-use std::{mem::transmute, ptr::NonNull};
+use mem::raw_element;
+use std::ptr::NonNull;
 
 use crate::{
     mem::{header::LinksHeader, split::DataPart, traits::SplitList, LinksList, SplitUpdateMem},
@@ -19,19 +20,37 @@ impl<T: LinkReference> UnusedLinks<T> {
     }
 
     fn get_header(&self) -> &LinksHeader<T> {
-        unsafe { transmute(&self.header.as_ref()[0]) }
+        unsafe {
+            raw_element(self.header, 0)
+                .expect("Header should be in memory")
+                .cast()
+                .as_ref()
+        }
     }
 
     fn get_mut_header(&mut self) -> &mut LinksHeader<T> {
-        unsafe { transmute(&mut self.header.as_mut()[0]) }
+        unsafe {
+            raw_element(self.header, 0)
+                .expect("Header should be in memory")
+                .cast()
+                .as_mut()
+        }
     }
 
     fn get_link(&self, link: T) -> &DataPart<T> {
-        unsafe { &self.links.as_ref()[link.as_()] }
+        unsafe {
+            raw_element(self.links, link.as_())
+                .expect("Data part should be in data memory")
+                .as_ref()
+        }
     }
 
     fn get_mut_link(&mut self, link: T) -> &mut DataPart<T> {
-        unsafe { &mut self.links.as_mut()[link.as_()] }
+        unsafe {
+            raw_element(self.links, link.as_())
+                .expect("Data part should be in data memory")
+                .as_mut()
+        }
     }
 }
 

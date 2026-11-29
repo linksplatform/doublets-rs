@@ -63,6 +63,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 
 [[package]]
+name = "bytemuck"
+version = "1.25.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
+
+[[package]]
 name = "cast"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -228,7 +234,6 @@ version = "0.23.0"
 dependencies = [
  "cfg-if",
  "criterion",
- "leak_slice",
  "libc",
  "log",
  "mimalloc",
@@ -366,12 +371,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
-name = "leak_slice"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ecf3387da9fb41906394e1306ddd3cd26dd9b7177af11c19b45b364b743aed26"
-
-[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -481,14 +480,19 @@ dependencies = [
 
 [[package]]
 name = "platform-mem"
-version = "0.4.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0d53b63c04591c28fa7c495a797c2c37801a008eeecd2e072908c30013fa915"
+checksum = "b52f056ffd2f1bef127cd06826d43b617ef89f283a6497513ce92fe1d8414268"
 dependencies = [
  "allocator-api2",
+ "bytemuck",
+ "libc",
+ "log",
  "memmap2",
+ "page_size",
  "tempfile",
  "thiserror",
+ "windows-sys",
 ]
 
 [[package]]

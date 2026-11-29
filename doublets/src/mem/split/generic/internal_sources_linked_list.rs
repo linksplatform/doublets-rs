@@ -1,6 +1,6 @@
 use crate::Link;
 use data::{Flow, LinksConstants};
-use std::mem::transmute;
+use mem::raw_element;
 
 use std::ptr::NonNull;
 
@@ -52,27 +52,53 @@ impl<T: LinkReference> InternalSourcesLinkedList<T> {
     }
 
     fn get_header(&self) -> &LinksHeader<T> {
-        unsafe { transmute(&self.indexes.as_ref()[0]) }
+        unsafe {
+            raw_element(self.indexes, 0)
+                .expect("Header should be in memory")
+                .cast()
+                .as_ref()
+        }
     }
 
     fn get_mut_header(&mut self) -> &mut LinksHeader<T> {
-        unsafe { transmute(&mut self.indexes.as_mut()[0]) }
+        unsafe {
+            raw_element(self.indexes, 0)
+                .expect("Header should be in memory")
+                .cast()
+                .as_mut()
+        }
     }
 
     fn get_data_part(&self, link: T) -> &DataPart<T> {
-        unsafe { &self.data.as_ref()[link.as_()] }
+        unsafe {
+            raw_element(self.data, link.as_())
+                .expect("Data part should be in data memory")
+                .as_ref()
+        }
     }
 
     fn get_mut_data_part(&mut self, link: T) -> &mut DataPart<T> {
-        unsafe { &mut self.data.as_mut()[link.as_()] }
+        unsafe {
+            raw_element(self.data, link.as_())
+                .expect("Data part should be in data memory")
+                .as_mut()
+        }
     }
 
     fn get_index_part(&self, link: T) -> &IndexPart<T> {
-        unsafe { &self.indexes.as_ref()[link.as_()] }
+        unsafe {
+            raw_element(self.indexes, link.as_())
+                .expect("Index part should be in index memory")
+                .as_ref()
+        }
     }
 
     fn get_mut_index_part(&mut self, link: T) -> &mut IndexPart<T> {
-        unsafe { &mut self.indexes.as_mut()[link.as_()] }
+        unsafe {
+            raw_element(self.indexes, link.as_())
+                .expect("Index part should be in index memory")
+                .as_mut()
+        }
     }
 
     fn get_link_value(&self, link: T) -> Link<T> {

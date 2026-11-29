@@ -1,3 +1,4 @@
+use mem::raw_element;
 use std::ptr::NonNull;
 
 use crate::mem::traits::LinksTree;
@@ -161,19 +162,35 @@ impl<T: LinkReference> InternalRecursionlessSizeBalancedTreeBaseAbstract<T>
     for InternalTargetsRecursionlessTree<T>
 {
     fn get_index_part(&self, link: T) -> &IndexPart<T> {
-        unsafe { &self.base.indexes.as_ref()[link.as_()] }
+        unsafe {
+            raw_element(self.base.indexes, link.as_())
+                .expect("Index part should be in index memory")
+                .as_ref()
+        }
     }
 
     fn get_mut_index_part(&mut self, link: T) -> &mut IndexPart<T> {
-        unsafe { &mut self.base.indexes.as_mut()[link.as_()] }
+        unsafe {
+            raw_element(self.base.indexes, link.as_())
+                .expect("Index part should be in index memory")
+                .as_mut()
+        }
     }
 
     fn get_data_part(&self, link: T) -> &DataPart<T> {
-        unsafe { &self.base.data.as_ref()[link.as_()] }
+        unsafe {
+            raw_element(self.base.data, link.as_())
+                .expect("Data part should be in data memory")
+                .as_ref()
+        }
     }
 
     fn get_mut_data_part(&mut self, link: T) -> &mut DataPart<T> {
-        unsafe { &mut self.base.data.as_mut()[link.as_()] }
+        unsafe {
+            raw_element(self.base.data, link.as_())
+                .expect("Data part should be in data memory")
+                .as_mut()
+        }
     }
 
     fn get_tree_root(&self, link: T) -> T {
