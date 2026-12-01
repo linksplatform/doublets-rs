@@ -5,7 +5,10 @@ members = [
     "doublets",
 
     # internal
-    "integration"
+    "integration",
+    
+    # examples
+    "examples/solver"
 ]
 # FFI bindings are built independently.
 exclude = [
